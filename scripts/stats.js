@@ -9,6 +9,8 @@ class StatsModule {
         this.data = [];     // Datos cargados
         this.allData = [];  // Datos base antes de aplicar los filtros locales
         this.statsLoadStarted = false;
+        this.cellDetail = null;  // Celda seleccionada para el detalle de operadores
+        this.isLoadingStats = false;
 
         // Campos de error con sus etiquetas legibles
         this.ERROR_FIELDS = [
@@ -74,6 +76,38 @@ class StatsModule {
         document.getElementById('loadStatsBtn')?.addEventListener('click', () => this.loadAndRender());
         document.querySelector('.tab-btn[data-tab="stats"]')?.addEventListener('click', () => {
             if (!this.statsLoadStarted) this.loadAndRender();
+        });
+
+        // Seleccionar la celda desde la tarjeta de focos de error
+        document.getElementById('statsErrorFocusCards')?.addEventListener('click', event => {
+            const trigger = event.target.closest('[data-cell-detail]');
+            if (trigger) this.toggleCellDetail(trigger.dataset.cellDetail);
+        });
+
+        // Cerrar el detalle de operadores
+        document.getElementById('statsCellOperatorsPanel')?.addEventListener('click', event => {
+            if (event.target.closest('[data-cell-detail-close]')) this.closeCellDetail();
+        });
+
+        // Seleccionar la celda desde la tabla de estadísticas detalladas
+        const cellDetailTable = document.getElementById('statsCellDetailTable');
+        cellDetailTable?.addEventListener('click', event => {
+            const row = event.target.closest('tr[data-cell-detail]');
+            if (row) this.toggleCellDetail(row.dataset.cellDetail);
+        });
+        cellDetailTable?.addEventListener('keydown', event => {
+            if (event.key !== 'Enter' && event.key !== ' ') return;
+            const row = event.target.closest('tr[data-cell-detail]');
+            if (row) {
+                event.preventDefault();
+                this.toggleCellDetail(row.dataset.cellDetail);
+            }
+        });
+
+        // Al elegir una celda en el filtro, mostrar su detalle de operadores
+        document.getElementById('statsFilterCell')?.addEventListener('change', () => {
+            if (!this.statsLoadStarted || this.isLoadingStats) return;
+            this.loadAndRender();
         });
     }
 
@@ -182,6 +216,8 @@ class StatsModule {
 
     // ── Cargar datos y renderizar todo ───────────────────────
     async loadAndRender() {
+        if (this.isLoadingStats) return;
+        this.isLoadingStats = true;
         this.statsLoadStarted = true;
         const fromVal      = document.getElementById('statsFilterFrom')?.value || '';
         const toVal        = document.getElementById('statsFilterTo')?.value   || '';
@@ -231,6 +267,8 @@ class StatsModule {
             this.data = this.filterStatsData(this.allData, cellVal, operatorVal, errorTypeVal);
 
             if (this.data.length === 0) {
+                this.cellDetail = null;
+                this.renderCellDetailPanel();
                 this.showNoData(true);
                 const message = document.querySelector('#statsNoData p');
                 if (message) message.textContent = this.allData.length > 0
@@ -266,6 +304,15 @@ class StatsModule {
                 }
             }
 
+            // Si el filtro de celda está activo, abrir su detalle de operadores;
+            // si ya había una celda abierta, mantenerla mientras siga teniendo datos.
+            const filteredCell = String(cellVal ?? '').trim();
+            const currentCell = String(this.cellDetail ?? '').trim();
+            const cellStillExists = currentCell && this.data.some(audit =>
+                this.normalizeStatsValue(this.getCellValue(audit)) === this.normalizeStatsValue(currentCell)
+            );
+            this.cellDetail = filteredCell || (cellStillExists ? currentCell : null);
+
             this.renderAll();
             this.showContent(true);
             // Habilitar botones de descarga
@@ -276,6 +323,7 @@ class StatsModule {
             this.statsLoadStarted = false;
             this.showNoData(true);
         } finally {
+            this.isLoadingStats = false;
             this.showLoading(false);
         }
     }
@@ -284,6 +332,7 @@ class StatsModule {
     renderAll() {
         this.renderSummaryCards();       // incluye indicadores de errores, canales y allowance
         this.renderErrorFocusCards();
+        this.renderCellDetailPanel();    // detalle de operadores de la celda seleccionada
         this.renderDailyTable();
         this.renderGolfTownTable();
         this.renderPgaTable();
@@ -387,6 +436,40 @@ class StatsModule {
         `;
     }
 
+    // ── Utilidades de celdas ─────────────────────────────────
+    getCellValue(audit) {
+        return String(audit?.build_cell ?? '').trim() || 'Sin celda';
+    }
+
+    formatCellLabel(value) {
+        const cell = String(value ?? '').trim();
+        if (!cell) return 'Sin celda';
+        return /^\d+$/.test(cell) ? `Celda ${cell}` : cell;
+    }
+
+    getBaseCells() {
+        const configured = (typeof CONFIG !== 'undefined' && Array.isArray(CONFIG.BUILD_CELLS))
+            ? CONFIG.BUILD_CELLS
+            : [];
+        const cells = configured.length ? configured : ['5', '6', '10', '11', '15', '16', 'kiteo', 'otras'];
+        return cells.map(cell => String(cell).trim()).filter(Boolean);
+    }
+
+    // Celdas del catálogo que tienen datos + celdas nuevas encontradas en los registros
+    getActiveCellList(statsMap, hasData) {
+        const base = this.getBaseCells();
+        const active = base.filter(cell => statsMap[cell] && hasData(statsMap[cell]));
+        const extras = Object.keys(statsMap)
+            .filter(cell => !base.includes(cell) && hasData(statsMap[cell]))
+            .sort((first, second) => first.localeCompare(second, 'es', { numeric: true, sensitivity: 'base' }));
+        return [...active, ...extras];
+    }
+
+    isSelectedCell(cell) {
+        return Boolean(this.cellDetail) &&
+            this.normalizeStatsValue(this.cellDetail) === this.normalizeStatsValue(cell);
+    }
+
     renderErrorFocusCards() {
         const container = document.getElementById('statsErrorFocusCards');
         if (!container) return;
@@ -405,8 +488,7 @@ class StatsModule {
             const auditTotal = this.getTotalErrors(audit);
             if (auditTotal <= 0) return;
 
-            const cell = String(audit.build_cell ?? '').trim() || 'Sin celda';
-            addCount(byCell, cell, auditTotal);
+            addCount(byCell, this.getCellValue(audit), auditTotal);
             this.getOperatorValues(audit.operadores).forEach(operator => addCount(byOperator, operator, auditTotal));
 
             this.ERROR_FIELDS.forEach(field => {
@@ -421,29 +503,348 @@ class StatsModule {
         const cellLeader = getLeader(byCell);
         const operatorLeader = getLeader(byOperator);
         const errorLeader = getLeader(byErrorType);
-        const buildCard = (icon, title, leader, formatValue = value => value) => {
+        const buildCard = (icon, title, leader, formatValue = value => value, options = {}) => {
             const value = leader ? formatValue(leader[0]) : 'Sin datos';
             const detail = leader
                 ? `${leader[1].total} ${leader[1].total === 1 ? 'error acumulado' : 'errores acumulados'} · ${leader[1].audits} ${leader[1].audits === 1 ? 'auditoría con error' : 'auditorías con error'}`
                 : 'Sin errores registrados en la selección actual.';
+            const isClickable = Boolean(options.clickable && leader);
+            const isActive = isClickable && this.isSelectedCell(leader[0]);
+            const tag = isClickable ? 'button' : 'article';
+            const attributes = isClickable
+                ? ` type="button" data-cell-detail="${this.escapeHtml(leader[0])}" aria-expanded="${isActive}"`
+                : '';
+            const hint = isClickable
+                ? `<span class="error-focus-hint"><i class="fas fa-users" aria-hidden="true"></i> ${isActive ? 'Ocultar operadores' : 'Ver operadores de la celda'}</span>`
+                : '';
             return `
-                <article class="error-focus-card">
+                <${tag} class="error-focus-card${isClickable ? ' is-clickable' : ''}${isActive ? ' is-active' : ''}"${attributes}>
                     <span class="error-focus-icon"><i class="fas ${icon}" aria-hidden="true"></i></span>
                     <div class="error-focus-copy">
                         <span class="error-focus-label">${title}</span>
                         <strong class="error-focus-value">${this.escapeHtml(value)}</strong>
                         <span class="error-focus-detail">${detail}</span>
+                        ${hint}
                     </div>
-                </article>
+                </${tag}>
             `;
         };
-        const cellLabel = value => `Celda ${value}`;
 
         container.innerHTML = [
-            buildCard('fa-th', 'Celda con más errores', cellLeader, cellLabel),
+            buildCard('fa-th', 'Celda con más errores', cellLeader, value => this.formatCellLabel(value), { clickable: true }),
             buildCard('fa-user-cog', 'Operador con más errores', operatorLeader),
             buildCard('fa-bug', 'Tipo de error con más casos', errorLeader)
         ].join('');
+    }
+
+    // ── 1.1 Detalle de operadores por celda ──────────────────
+    buildCellOperatorBreakdown(cellValue) {
+        const cellKey = this.normalizeStatsValue(cellValue);
+        const audits = this.data.filter(audit => this.normalizeStatsValue(this.getCellValue(audit)) === cellKey);
+        const operators = new Map();
+        const operatorsSeen = new Map();
+
+        let totalErrors = 0;
+        let auditsWithErrors = 0;
+        let gcErrors = 0;
+        let auditsWithoutOperator = 0;
+
+        const ensureOperator = name => {
+            const key = this.normalizeStatsValue(name);
+            if (!operators.has(key)) {
+                operators.set(key, { name, errors: 0, audits: 0, gcErrors: 0, types: {} });
+            }
+            return operators.get(key);
+        };
+
+        audits.forEach(audit => {
+            const auditTotal = this.getTotalErrors(audit);
+            const auditGcErrors = parseInt(audit.gc_with_errors, 10) || 0;
+            const operatorNames = this.getOperatorValues(audit.operadores);
+            operatorNames.forEach(name => operatorsSeen.set(this.normalizeStatsValue(name), name));
+
+            if (auditTotal <= 0) return;
+
+            auditsWithErrors++;
+            totalErrors += auditTotal;
+            gcErrors += auditGcErrors;
+
+            const attributedTo = operatorNames.length ? operatorNames : ['Sin operador registrado'];
+            if (operatorNames.length === 0) auditsWithoutOperator++;
+
+            attributedTo.forEach(name => {
+                const entry = ensureOperator(name);
+                entry.errors += auditTotal;
+                entry.audits++;
+                entry.gcErrors += auditGcErrors;
+                this.ERROR_FIELDS.forEach(field => {
+                    const count = parseInt(audit[field], 10) || 0;
+                    if (count > 0) entry.types[field] = (entry.types[field] || 0) + count;
+                });
+            });
+        });
+
+        const rows = [...operators.values()].map(entry => {
+            const types = Object.entries(entry.types)
+                .map(([field, count]) => ({ field, label: this.ERROR_LABELS[field], count }))
+                .sort((first, second) => second.count - first.count || first.label.localeCompare(second.label, 'es'));
+            return {
+                ...entry,
+                types,
+                topTypes: types.slice(0, 3),
+                avg: entry.audits > 0 ? entry.errors / entry.audits : 0
+            };
+        }).sort((first, second) =>
+            second.errors - first.errors ||
+            second.audits - first.audits ||
+            first.name.localeCompare(second.name, 'es', { sensitivity: 'base' })
+        );
+
+        const attributedErrors = rows.reduce((sum, row) => sum + row.errors, 0);
+        rows.forEach(row => {
+            row.share = attributedErrors > 0 ? (row.errors / attributedErrors) * 100 : 0;
+        });
+
+        const operatorsWithoutErrors = [...operatorsSeen.entries()]
+            .filter(([key]) => !operators.has(key))
+            .map(([, name]) => name)
+            .sort((first, second) => first.localeCompare(second, 'es', { sensitivity: 'base' }));
+
+        return {
+            cell: cellValue,
+            audits: audits.length,
+            auditsWithErrors,
+            totalErrors,
+            gcErrors,
+            auditsWithoutOperator,
+            rows,
+            attributedErrors,
+            operatorsWithoutErrors
+        };
+    }
+
+    toggleCellDetail(cell) {
+        this.cellDetail = this.isSelectedCell(cell) ? null : String(cell ?? '').trim();
+        this.renderErrorFocusCards();
+        this.renderCellDetailPanel();
+        this.renderCellDetailTable();
+
+        if (this.cellDetail) {
+            const panel = document.getElementById('statsCellOperatorsPanel');
+            if (panel) {
+                const rect = panel.getBoundingClientRect();
+                if (rect.top < 0 || rect.bottom > window.innerHeight) {
+                    panel.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                }
+            }
+        }
+    }
+
+    closeCellDetail() {
+        this.cellDetail = null;
+        this.renderErrorFocusCards();
+        this.renderCellDetailPanel();
+        this.renderCellDetailTable();
+    }
+
+    shortenOperatorName(name, maxLength = 26) {
+        const text = String(name ?? '');
+        return text.length > maxLength ? `${text.slice(0, maxLength - 1)}…` : text;
+    }
+
+    renderCellDetailPanel() {
+        const container = document.getElementById('statsCellOperatorsPanel');
+        if (!container) return;
+
+        if (this.charts.cellOperators) {
+            this.charts.cellOperators.destroy();
+            delete this.charts.cellOperators;
+        }
+
+        if (!this.cellDetail) {
+            container.hidden = true;
+            container.innerHTML = '';
+            return;
+        }
+
+        const detail = this.buildCellOperatorBreakdown(this.cellDetail);
+        const cellLabel = this.formatCellLabel(detail.cell);
+        const pctAudits = detail.audits > 0 ? Math.round((detail.auditsWithErrors / detail.audits) * 100) : 0;
+        const header = `
+            <div class="cell-operators-head">
+                <div>
+                    <span class="cell-operators-kicker">Detalle por operador</span>
+                    <h3 class="cell-operators-title"><i class="fas fa-th" aria-hidden="true"></i> ${this.escapeHtml(cellLabel)}</h3>
+                </div>
+                <button type="button" class="cell-operators-close" data-cell-detail-close="1">
+                    <i class="fas fa-times" aria-hidden="true"></i> Cerrar
+                </button>
+            </div>
+        `;
+
+        if (detail.rows.length === 0) {
+            container.innerHTML = `
+                ${header}
+                <p class="cell-operators-empty">
+                    <i class="fas fa-check-circle" aria-hidden="true"></i>
+                    ${detail.audits === 0
+                        ? 'No hay registros de esta celda con los filtros actuales.'
+                        : 'Esta celda no tiene errores registrados con los filtros actuales.'}
+                </p>
+            `;
+            container.hidden = false;
+            return;
+        }
+
+        const topOperator = detail.rows[0];
+        const chips = [
+            { label: 'Errores acumulados', value: detail.totalErrors, danger: true },
+            { label: 'Auditorías con error', value: detail.auditsWithErrors },
+            { label: 'Operadores con error', value: detail.rows.length, danger: true },
+            { label: '% auditorías con error', value: `${pctAudits}%` },
+            { label: 'GC con errores', value: detail.gcErrors }
+        ];
+
+        const rowsHtml = detail.rows.map((row, index) => `
+            <tr>
+                <td class="text-center"><span class="cell-operator-rank${index === 0 ? ' is-top' : ''}">${index + 1}</span></td>
+                <td>
+                    <div class="cell-operator-name">
+                        <strong>${this.escapeHtml(row.name)}</strong>
+                        ${index === 0 ? '<span class="cell-operator-top-badge"><i class="fas fa-exclamation-triangle" aria-hidden="true"></i> Mayor error de la celda</span>' : ''}
+                    </div>
+                </td>
+                <td class="text-center"><strong class="cell-operator-errors">${row.errors}</strong></td>
+                <td>
+                    <div class="cell-operator-share">
+                        <span>${row.share.toFixed(1)}%</span>
+                        <span class="cell-operator-share-bar"><span class="cell-operator-share-fill" style="width:${Math.max(4, Math.round(row.share))}%"></span></span>
+                    </div>
+                </td>
+                <td class="text-center">${row.audits}</td>
+                <td class="text-center">${row.avg.toFixed(2)}</td>
+                <td>
+                    <div class="cell-operator-types">
+                        ${row.topTypes.length
+                            ? row.topTypes.map(type => `<span class="cell-operator-type">${this.escapeHtml(type.label)} <strong>${type.count}</strong></span>`).join('')
+                            : '<span class="cell-operator-type is-muted">Sin tipos registrados</span>'}
+                    </div>
+                </td>
+            </tr>
+        `).join('');
+
+        const notes = [];
+        if (detail.attributedErrors !== detail.totalErrors) {
+            notes.push(`Los errores de una orden con varios operadores se atribuyen completos a cada operador, por eso el total atribuido (${detail.attributedErrors}) puede superar el total de la celda (${detail.totalErrors}).`);
+        }
+        if (detail.auditsWithoutOperator > 0) {
+            notes.push(`${detail.auditsWithoutOperator} ${detail.auditsWithoutOperator === 1 ? 'auditoría con errores no tiene operador registrado' : 'auditorías con errores no tienen operador registrado'}.`);
+        }
+        if (detail.operatorsWithoutErrors.length > 0) {
+            notes.push(`También trabajaron en esta celda sin errores: ${detail.operatorsWithoutErrors.map(name => this.escapeHtml(name)).join(', ')}.`);
+        }
+
+        container.innerHTML = `
+            ${header}
+            <div class="cell-operators-chips">
+                ${chips.map(chip => `
+                    <span class="cell-operator-chip">
+                        <span class="cell-operator-chip-label">${chip.label}</span>
+                        <span class="cell-operator-chip-value${chip.danger ? ' is-danger' : ''}">${chip.value}</span>
+                    </span>
+                `).join('')}
+            </div>
+            <div class="cell-operators-layout">
+                <div class="cell-operators-chart-card">
+                    <h4 class="cell-operators-chart-title"><i class="fas fa-chart-bar" aria-hidden="true"></i> Errores acumulados por operador</h4>
+                    <div class="cell-operators-chart-box" style="height:${Math.max(220, detail.rows.length * 38 + 50)}px;">
+                        <canvas id="chartCellOperators"></canvas>
+                    </div>
+                </div>
+                <div class="cell-operators-table-wrap">
+                    <table class="stats-table cell-operator-table">
+                        <thead>
+                            <tr>
+                                <th class="text-center">#</th>
+                                <th>Operador</th>
+                                <th class="text-center">Errores</th>
+                                <th>% del total</th>
+                                <th class="text-center">Auditorías</th>
+                                <th class="text-center">Prom.</th>
+                                <th>Tipos de error</th>
+                            </tr>
+                        </thead>
+                        <tbody>${rowsHtml}</tbody>
+                    </table>
+                </div>
+            </div>
+            ${notes.length ? `<p class="cell-operators-note"><i class="fas fa-circle-info" aria-hidden="true"></i> ${notes.join(' ')}</p>` : ''}
+        `;
+        container.hidden = false;
+        container.dataset.topOperator = topOperator.name;
+        this.renderCellOperatorsChart(detail);
+    }
+
+    renderCellOperatorsChart(detail) {
+        const canvas = document.getElementById('chartCellOperators');
+        if (!canvas) return;
+
+        if (this.charts.cellOperators) {
+            this.charts.cellOperators.destroy();
+            delete this.charts.cellOperators;
+        }
+
+        this.charts.cellOperators = new Chart(canvas, {
+            type: 'bar',
+            data: {
+                labels: detail.rows.map(row => this.shortenOperatorName(row.name)),
+                datasets: [{
+                    label: 'Errores acumulados',
+                    data: detail.rows.map(row => row.errors),
+                    backgroundColor: detail.rows.map((_, index) => `rgba(220, 53, 69, ${Math.max(0.35, 0.92 - index * 0.06)})`),
+                    borderColor: '#c82333',
+                    borderWidth: 1,
+                    borderRadius: 6,
+                    maxBarThickness: 26
+                }]
+            },
+            options: {
+                indexAxis: 'y',
+                responsive: true,
+                maintainAspectRatio: false,
+                scales: {
+                    x: {
+                        beginAtZero: true,
+                        ticks: { stepSize: 1, precision: 0 },
+                        grid: { color: 'rgba(108, 117, 125, 0.12)' }
+                    },
+                    y: {
+                        grid: { display: false },
+                        ticks: { font: { size: 11 }, autoSkip: false }
+                    }
+                },
+                plugins: {
+                    legend: { display: false },
+                    tooltip: {
+                        callbacks: {
+                            title: context => {
+                                const row = detail.rows[context[0].dataIndex];
+                                return row ? row.name : '';
+                            },
+                            label: context => {
+                                const row = detail.rows[context.dataIndex];
+                                if (!row) return '';
+                                return [
+                                    ` ${row.errors} ${row.errors === 1 ? 'error acumulado' : 'errores acumulados'}`,
+                                    ` ${row.audits} ${row.audits === 1 ? 'auditoría con error' : 'auditorías con error'}`,
+                                    ` ${row.share.toFixed(1)}% del total de operadores`
+                                ];
+                            }
+                        }
+                    }
+                }
+            }
+        });
     }
 
     // ── 2. Tabla de registro diario ──────────────────────────
@@ -1054,15 +1455,14 @@ class StatsModule {
 
         if (this.charts.cell) { this.charts.cell.destroy(); delete this.charts.cell; }
 
-        const CELLS = ['5', '6', '10', '11', '15', '16', 'kiteo', 'otras'];
         const byCell = {};
-        CELLS.forEach(c => {
+        this.getBaseCells().forEach(c => {
             byCell[c] = { ok: 0, err: 0, errorTypes: {} };
             this.ERROR_FIELDS.forEach(f => byCell[c].errorTypes[f] = 0);
         });
 
         this.data.forEach(a => {
-            const c = (a.build_cell || 'otras').toString();
+            const c = this.getCellValue(a);
             if (!byCell[c]) {
                 byCell[c] = { ok: 0, err: 0, errorTypes: {} };
                 this.ERROR_FIELDS.forEach(f => byCell[c].errorTypes[f] = 0);
@@ -1078,8 +1478,8 @@ class StatsModule {
             }
         });
 
-        const activeCells = CELLS.filter(c => byCell[c].ok + byCell[c].err > 0);
-        const labels  = activeCells.map(c => `Celda ${c}`);
+        const activeCells = this.getActiveCellList(byCell, stats => stats.ok + stats.err > 0);
+        const labels  = activeCells.map(c => this.formatCellLabel(c));
         const okData  = activeCells.map(c => byCell[c].ok);
         const errData = activeCells.map(c => byCell[c].err);
 
@@ -1112,6 +1512,22 @@ class StatsModule {
                     x: { stacked: false },
                     y: { beginAtZero: true, ticks: { stepSize: 1 } }
                 },
+                onClick: event => {
+                    const chart = this.charts.cell;
+                    if (!chart) return;
+                    const points = chart.getElementsAtEventForMode(event, 'index', { intersect: false }, true);
+                    if (!points.length) return;
+                    const cell = activeCells[points[0].index];
+                    if (cell) this.toggleCellDetail(cell);
+                },
+                onHover: (event, elements) => {
+                    if (!event.native?.target) return;
+                    const chart = this.charts.cell;
+                    const points = chart
+                        ? chart.getElementsAtEventForMode(event, 'index', { intersect: false }, true)
+                        : [];
+                    event.native.target.style.cursor = points.length || elements.length ? 'pointer' : 'default';
+                },
                 plugins: {
                     legend: { position: 'bottom' },
                     tooltip: {
@@ -1126,7 +1542,7 @@ class StatsModule {
                                     .slice(0, 3)
                                     .map(([f, v]) => this.ERROR_LABELS[f] + ': ' + v)
                                     .join(', ');
-                                const res = ['Total: ' + total, '% Error: ' + pct + '%'];
+                                const res = ['Total: ' + total, '% Error: ' + pct + '%', 'Clic para ver operadores'];
                                 if (errors) res.push('Top Errores: ' + errors);
                                 return res;
                             }
@@ -1145,16 +1561,15 @@ class StatsModule {
             return;
         }
 
-        const CELLS = ['5', '6', '10', '11', '15', '16', 'kiteo', 'otras'];
         const cellStats = {};
 
-        CELLS.forEach(c => {
+        this.getBaseCells().forEach(c => {
             cellStats[c] = { totalIngresos: 0, ingresosConError: 0, ingresosSinError: 0, totalErrores: 0, errorTypes: {} };
             this.ERROR_FIELDS.forEach(f => cellStats[c].errorTypes[f] = 0);
         });
 
         this.data.forEach(audit => {
-            const cell = (audit.build_cell || 'otras').toString();
+            const cell = this.getCellValue(audit);
             if (!cellStats[cell]) {
                 cellStats[cell] = { totalIngresos: 0, ingresosConError: 0, ingresosSinError: 0, totalErrores: 0, errorTypes: {} };
                 this.ERROR_FIELDS.forEach(f => cellStats[cell].errorTypes[f] = 0);
@@ -1172,7 +1587,7 @@ class StatsModule {
             });
         });
 
-        const activeCells = CELLS.filter(c => cellStats[c].totalIngresos > 0);
+        const activeCells = this.getActiveCellList(cellStats, stats => stats.totalIngresos > 0);
         if (activeCells.length === 0) {
             container.innerHTML = '<p class="no-data-inline">Sin datos para el período seleccionado.</p>';
             return;
@@ -1207,8 +1622,8 @@ class StatsModule {
             totalWithErrorsAll += s.ingresosConError;
 
             html += `
-                <tr>
-                    <td><strong>Celda ${cell}</strong></td>
+                <tr class="cell-detail-row${this.isSelectedCell(cell) ? ' is-active' : ''}" data-cell-detail="${this.escapeHtml(cell)}" tabindex="0" role="button" aria-label="Ver operadores con errores de ${this.escapeHtml(this.formatCellLabel(cell))}">
+                    <td><strong>${this.escapeHtml(this.formatCellLabel(cell))}</strong> <i class="fas fa-users cell-detail-row-icon" aria-hidden="true"></i></td>
                     <td class="text-center"><strong>${s.totalIngresos}</strong></td>
                     <td class="text-center text-green">${s.ingresosSinError}</td>
                     <td class="text-center text-red">${s.ingresosConError}</td>
@@ -1243,7 +1658,7 @@ class StatsModule {
                 <thead>
                     <tr>
                         <th>Tipo de Error</th>
-                        ${activeCells.map(c => `<th class="text-center">Celda ${c}</th>`).join('')}
+                        ${activeCells.map(c => `<th class="text-center">${this.escapeHtml(this.formatCellLabel(c))}</th>`).join('')}
                         <th class="text-center">Total</th>
                     </tr>
                 </thead>

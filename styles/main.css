@@ -2481,3 +2481,399 @@ tbody tr:last-child td {
     cursor: not-allowed !important;
     transform: none !important;
 }
+
+/* ============================================================
+   DETALLE DE OPERADORES POR CELDA (FOCOS DE ERROR)
+   ============================================================ */
+
+button.error-focus-card {
+    text-align: left;
+    font-family: inherit;
+    color: inherit;
+}
+
+.error-focus-card.is-clickable {
+    cursor: pointer;
+    transition: transform 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease;
+}
+
+.error-focus-card.is-clickable:hover,
+.error-focus-card.is-clickable:focus-visible {
+    transform: translateY(-2px);
+    border-color: rgba(220, 53, 69, 0.35);
+    box-shadow: 0 8px 22px rgba(44, 62, 80, 0.14);
+    outline: none;
+}
+
+.error-focus-card.is-clickable:focus-visible {
+    box-shadow: 0 0 0 3px rgba(102, 126, 234, 0.35), 0 8px 22px rgba(44, 62, 80, 0.14);
+}
+
+.error-focus-card.is-active {
+    border-left-color: #b21f2d;
+    background: linear-gradient(135deg, #fff 0%, #fff1f2 100%);
+    box-shadow: 0 0 0 2px rgba(220, 53, 69, 0.25), 0 8px 22px rgba(44, 62, 80, 0.12);
+}
+
+.error-focus-hint {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    margin-top: 0.5rem;
+    color: #c82333;
+    font-size: 0.75rem;
+    font-weight: 700;
+}
+
+.cell-operators-panel {
+    margin-top: 1.25rem;
+    padding: 1.35rem;
+    border: 1px solid rgba(220, 53, 69, 0.18);
+    border-radius: 14px;
+    background: linear-gradient(135deg, #fff 0%, #fff7f7 100%);
+    box-shadow: 0 6px 24px rgba(220, 53, 69, 0.1);
+    animation: cellOperatorsIn 0.25s ease;
+}
+
+.cell-operators-panel[hidden] {
+    display: none;
+}
+
+@keyframes cellOperatorsIn {
+    from { opacity: 0; transform: translateY(-6px); }
+    to   { opacity: 1; transform: translateY(0); }
+}
+
+.cell-operators-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 1rem;
+    margin-bottom: 1rem;
+}
+
+.cell-operators-kicker {
+    display: block;
+    margin-bottom: 0.15rem;
+    color: #c82333;
+    font-size: 0.72rem;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+}
+
+.cell-operators-title {
+    display: flex;
+    align-items: center;
+    gap: 0.55rem;
+    margin: 0;
+    color: #2c3e50;
+    font-size: 1.15rem;
+}
+
+.cell-operators-title i {
+    color: #dc3545;
+}
+
+.cell-operators-close {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    padding: 0.45rem 0.85rem;
+    border: 1px solid rgba(108, 117, 125, 0.25);
+    border-radius: 8px;
+    background: #fff;
+    color: #495057;
+    font-size: 0.8rem;
+    font-weight: 600;
+    font-family: inherit;
+    cursor: pointer;
+    transition: all 0.18s ease;
+}
+
+.cell-operators-close:hover {
+    border-color: rgba(108, 117, 125, 0.45);
+    background: #f8f9fa;
+    color: #212529;
+}
+
+.cell-operators-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.6rem;
+    margin-bottom: 1.1rem;
+}
+
+.cell-operator-chip {
+    display: inline-flex;
+    flex-direction: column;
+    gap: 0.1rem;
+    min-width: 118px;
+    padding: 0.55rem 0.85rem;
+    border: 1px solid rgba(102, 126, 234, 0.16);
+    border-radius: 10px;
+    background: #fff;
+}
+
+.cell-operator-chip-label {
+    color: #6c757d;
+    font-size: 0.68rem;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+}
+
+.cell-operator-chip-value {
+    color: #2c3e50;
+    font-size: 1.05rem;
+    font-weight: 700;
+}
+
+.cell-operator-chip-value.is-danger {
+    color: #c82333;
+}
+
+.cell-operators-layout {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 1.25rem;
+    align-items: start;
+}
+
+.cell-operators-chart-card,
+.cell-operators-table-wrap {
+    border: 1px solid rgba(102, 126, 234, 0.14);
+    border-radius: 12px;
+    background: #fff;
+}
+
+.cell-operators-chart-card {
+    padding: 1rem;
+}
+
+.cell-operators-chart-title {
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+    margin-bottom: 0.75rem;
+    color: #2c3e50;
+    font-size: 0.9rem;
+    font-weight: 700;
+}
+
+.cell-operators-chart-title i {
+    color: #dc3545;
+}
+
+.cell-operators-chart-box {
+    position: relative;
+    width: 100%;
+}
+
+.cell-operators-table-wrap {
+    padding: 0.35rem;
+    overflow-x: auto;
+}
+
+.cell-operator-table {
+    width: 100%;
+    margin: 0;
+}
+
+.cell-operator-table th {
+    font-size: 0.72rem;
+    white-space: nowrap;
+}
+
+.cell-operator-name {
+    display: flex;
+    flex-direction: column;
+    gap: 0.2rem;
+}
+
+.cell-operator-name strong {
+    color: #2c3e50;
+    font-size: 0.85rem;
+}
+
+.cell-operator-top-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    width: fit-content;
+    padding: 0.1rem 0.4rem;
+    border-radius: 999px;
+    background: rgba(220, 53, 69, 0.1);
+    color: #c82333;
+    font-size: 0.66rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+}
+
+.cell-operator-rank {
+    display: inline-grid;
+    place-items: center;
+    width: 1.5rem;
+    height: 1.5rem;
+    border-radius: 50%;
+    background: rgba(108, 117, 125, 0.12);
+    color: #495057;
+    font-size: 0.75rem;
+    font-weight: 700;
+}
+
+.cell-operator-rank.is-top {
+    background: rgba(220, 53, 69, 0.14);
+    color: #c82333;
+}
+
+.cell-operator-errors {
+    color: #c82333;
+}
+
+.cell-operator-share {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+    min-width: 70px;
+    font-size: 0.8rem;
+    color: #495057;
+}
+
+.cell-operator-share-bar {
+    display: block;
+    height: 5px;
+    border-radius: 999px;
+    background: rgba(108, 117, 125, 0.14);
+    overflow: hidden;
+}
+
+.cell-operator-share-fill {
+    display: block;
+    height: 100%;
+    border-radius: 999px;
+    background: linear-gradient(90deg, #ff8787, #dc3545);
+}
+
+.cell-operator-types {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.3rem;
+}
+
+.cell-operator-type {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    padding: 0.12rem 0.45rem;
+    border-radius: 999px;
+    background: rgba(220, 53, 69, 0.08);
+    color: #a71d2a;
+    font-size: 0.7rem;
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+.cell-operator-type.is-muted {
+    background: rgba(108, 117, 125, 0.1);
+    color: #6c757d;
+}
+
+.cell-operators-note {
+    margin-top: 0.9rem;
+    color: #6c757d;
+    font-size: 0.78rem;
+    line-height: 1.5;
+}
+
+.cell-operators-note i {
+    color: #667eea;
+    margin-right: 0.25rem;
+}
+
+.cell-operators-empty {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    margin: 0;
+    padding: 0.9rem 1rem;
+    border-radius: 10px;
+    background: #fff;
+    border: 1px dashed rgba(108, 117, 125, 0.3);
+    color: #495057;
+    font-size: 0.85rem;
+}
+
+.cell-operators-empty i {
+    color: #28a745;
+}
+
+/* Filas clicables en la tabla de celdas */
+tr.cell-detail-row {
+    cursor: pointer;
+    transition: background 0.15s ease;
+}
+
+tr.cell-detail-row:hover,
+tr.cell-detail-row:focus-visible {
+    background: rgba(102, 126, 234, 0.07);
+    outline: none;
+}
+
+tr.cell-detail-row.is-active {
+    background: rgba(220, 53, 69, 0.07);
+    box-shadow: inset 3px 0 0 #dc3545;
+}
+
+.cell-detail-row-icon {
+    margin-left: 0.35rem;
+    color: #adb5bd;
+    font-size: 0.72rem;
+}
+
+tr.cell-detail-row.is-active .cell-detail-row-icon {
+    color: #dc3545;
+}
+
+.stats-click-hint {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    color: #667eea;
+}
+
+@media (max-width: 768px) {
+    .cell-operators-panel {
+        padding: 1rem;
+    }
+
+    .cell-operators-chips {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 0.5rem;
+    }
+
+    .cell-operator-chip {
+        min-width: 0;
+        padding: 0.45rem 0.6rem;
+    }
+
+    .cell-operator-chip-value {
+        font-size: 0.95rem;
+    }
+
+    .cell-operators-chart-title {
+        font-size: 0.82rem;
+    }
+
+    .cell-operators-head {
+        flex-direction: column;
+        align-items: stretch;
+    }
+
+    .cell-operators-close {
+        align-self: flex-start;
+    }
+}

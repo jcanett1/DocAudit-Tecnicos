@@ -50,6 +50,7 @@ audit-golf-app/
 - ✅ Tabla con filtros dinámicos
 - ✅ Sistema de notificaciones
 - ✅ Modal de estadísticas
+- ✅ Detalle interactivo de operadores con errores por celda (tabla y gráfica)
 - ✅ Acciones CRUD (crear, leer, actualizar, eliminar)
 - ✅ Validación de formularios
 - ✅ Loading states y error handling
